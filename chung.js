@@ -10,8 +10,39 @@ function tao(the, thuocTinh, ...con) {
   return e;
 }
 
-/* Gọi Apps Script. Không gửi cookie, nên không bị lỗi khi đăng nhập nhiều Gmail */
+/* Vòng xoay báo đang chờ. Hộp thoại đang mở luôn nằm trên cùng, nên phải đặt vòng xoay vào trong nó */
+const lopTren = () => document.querySelector('dialog[open]') || document.body;
+const oCho = tao('div', { id: 'cho', role: 'status' },
+  tao('div', { className: 'khungCho' }, tao('div', { className: 'xoay' }), tao('div', { className: 'chuCho' })));
+let soCho = 0, henCho;
+function hienCho(chu) {
+  soCho++;
+  clearTimeout(henCho);
+  oCho.querySelector('.chuCho').textContent = chu;
+  lopTren().append(oCho);
+}
+function anCho() {
+  soCho--;
+  /* Chờ một chút để không nháy khi có 2 lần gọi liền nhau */
+  henCho = setTimeout(() => { if (!soCho) oCho.remove(); }, 120);
+}
+function chuCho(ham) {
+  if (ham === 'guiDon') return 'Đang gửi đơn...';
+  if (ham === 'dangNhap') return 'Đang đăng nhập...';
+  if (ham === 'moKhoaDat') return 'Đang kiểm tra mã PIN...';
+  if (ham === 'qlXoaDon') return 'Đang xóa...';
+  if (/^ql(Sua|Luu|An|Doi(Gia|Link|Pin))/.test(ham)) return 'Đang lưu...';
+  return 'Đang tải...';
+}
+
 async function goi(ham, ...thamSo) {
+  hienCho(chuCho(ham));
+  try { return await goiMayChu(ham, thamSo); }
+  finally { anCho(); }
+}
+
+/* Gọi Apps Script. Không gửi cookie, nên không bị lỗi khi đăng nhập nhiều Gmail */
+async function goiMayChu(ham, thamSo) {
   if (!/^https?:\/\/.+/.test(LINK_APPS_SCRIPT)) throw new Error('Chưa điền link Apps Script trong file cauhinh.js.');
   const dung = new AbortController();
   const hen = setTimeout(() => dung.abort(), 45000);
@@ -32,9 +63,11 @@ async function goi(ham, ...thamSo) {
   throw e;
 }
 
+const oBao = $('bao');
 let henBao;
 function bao(chu, loi) {
-  const b = $('bao');
+  const b = oBao;
+  lopTren().append(b);
   b.textContent = chu; b.className = loi ? 'loi' : ''; b.hidden = false;
   clearTimeout(henBao);
   henBao = setTimeout(() => { b.hidden = true; }, loi ? 6000 : 3000);
