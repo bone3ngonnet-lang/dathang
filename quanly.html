@@ -121,7 +121,7 @@
 
   async function taiLai() {
     dl = await ql('qlTaiDuLieu');
-    dl.nguoiBan.forEach(n => { n.link = new URL('dat.html?k=' + n.ma, location.href).href; });
+    dl.nguoiBan.forEach(n => { n.link = new URL(n.id.toLowerCase() + '.html?k=' + n.ma, location.href).href; });
     ['dcNb', 'spNb'].forEach(id => {
       const cu = $(id).value;
       $(id).replaceChildren(...dl.nguoiBan.map(n => tao('option', { value: n.id }, n.ten)));

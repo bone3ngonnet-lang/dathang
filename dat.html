@@ -98,7 +98,8 @@
       const moi = await goi('layTrangDat', K, phien, ngay);
       if (lan !== lanTai) return;
       dl = moi;
-      $('ten').textContent = document.title = 'Đặt hàng - ' + dl.ten;
+      $('ten').textContent = 'Đặt hàng - ' + dl.ten;
+      document.title = dl.ten;
       $('ngay').value = dl.ngay;
       $('ds').replaceChildren(...dl.sanPham.map(s => tao('label', { className: 'sp' },
         tao('span', {}, tao('b', {}, s.ten),
