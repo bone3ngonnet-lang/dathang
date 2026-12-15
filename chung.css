@@ -1,0 +1,25 @@
+:root { --chinh: #0b6b4f; --vien: #d5dbd8; --mo: #5c6763; --nen: #f3f6f5; --do: #b3261e; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--nen); color: #18211e; font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 12px 60px; }
+h1 { font-size: 22px; margin: 4px 0 14px; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+.the { background: #fff; border: 1px solid var(--vien); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+label { display: block; font-size: 14px; color: var(--mo); margin-bottom: 10px; }
+input, select, textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; color: #18211e;
+  background: #fff; border: 1px solid #9aa5a0; border-radius: 8px; }
+input[type=checkbox] { display: inline-block; width: 20px; height: 20px; margin: 0 8px 0 0; vertical-align: middle; }
+button { padding: 10px 16px; font: inherit; font-weight: 600; border: 1px solid var(--chinh); border-radius: 8px;
+  background: #fff; color: var(--chinh); cursor: pointer; min-height: 44px; }
+button.chinh { background: var(--chinh); color: #fff; }
+button.xoa { border-color: var(--do); color: var(--do); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #7cc4ab; outline-offset: 1px; }
+.hang { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.hang > label { flex: 1 1 140px; margin: 0; }
+.nho { font-size: 14px; color: var(--mo); }
+.so { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#bao { position: fixed; left: 12px; right: 12px; bottom: 16px; margin: auto; max-width: 500px; padding: 12px 16px;
+  border-radius: 8px; background: #18211e; color: #fff; text-align: center; z-index: 9; }
+#bao.loi { background: var(--do); }

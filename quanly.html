@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Đối chiếu hóa đơn</title>
+  <link rel="stylesheet" href="chung.css">
+  <style>
+    nav { display: flex; gap: 6px; margin-bottom: 14px; }
+    nav button { flex: 1; padding: 10px 6px; }
+    nav button[aria-pressed=true] { background: var(--chinh); color: #fff; }
+    .cuon { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { padding: 7px 6px; border-bottom: 1px solid var(--vien); text-align: left; }
+    th { font-size: 13px; color: var(--mo); }
+    td.so, th.so { text-align: right; }
+    tr.ngay td { background: #e3efea; font-weight: 700; }
+    tr.phu td { color: var(--mo); font-size: 14px; }
+    tr.phu button { padding: 4px 12px; min-height: 36px; font-size: 14px; }
+    .tong { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+    .tong.lon { font-size: 21px; font-weight: 700; border-top: 2px solid #18211e; margin-top: 6px; padding-top: 8px; }
+    #ketQua { padding: 12px; border-radius: 8px; font-size: 19px; font-weight: 700; margin-top: 10px; }
+    #ketQua.khop { background: #d8f0e5; color: #07513b; }
+    #ketQua.lech { background: #fbe1df; color: #8c1d18; }
+    .sp { padding: 12px 0; border-bottom: 1px solid var(--vien); }
+    .sp .hang { margin-top: 8px; }
+    dialog { width: min(560px, calc(100vw - 20px)); max-height: 90vh; overflow: auto; border: 0; border-radius: 12px; padding: 16px; }
+    dialog::backdrop { background: rgba(0, 0, 0, .5); }
+    dialog .hang { margin-top: 12px; }
+    .dongSua { display: grid; grid-template-columns: 1fr 80px 115px; gap: 8px; align-items: center; padding: 5px 0; }
+    .dongSua input { margin: 0; text-align: right; padding: 8px; }
+  </style>
+</head>
+<body>
+<div id="bao" role="status" hidden></div>
+<script src="cauhinh.js"></script>
+<script src="chung.js"></script>
+<main>
+  <h1>Đối chiếu hóa đơn</h1>
+
+  <form class="the" id="login">
+    <label>Mật khẩu quản lý <input type="password" id="mk" autocomplete="current-password" required></label>
+    <button class="chinh" id="vao">Đăng nhập</button>
+  </form>
+
+  <div id="app" hidden>
+    <nav>
+      <button data-tab="tDoiChieu">Đối chiếu</button>
+      <button data-tab="tSanPham">Sản phẩm, giá</button>
+      <button data-tab="tLink">Link, ship</button>
+    </nav>
+
+    <section id="tDoiChieu">
+      <form class="the" id="loc">
+        <label>Người bán <select id="dcNb"></select></label>
+        <div class="hang">
+          <label>Từ ngày <input type="date" id="tu" required></label>
+          <label>Đến ngày <input type="date" id="den" required></label>
+          <button class="chinh" id="xuat">Xuất</button>
+        </div>
+      </form>
+      <div id="bang" hidden>
+        <div class="the">
+          <h2 id="bTieuDe"></h2>
+          <div id="bTong"></div>
+          <label style="margin-top:14px">Số tiền trên hóa đơn người bán
+            <input class="tien" id="hoaDon" inputmode="numeric" autocomplete="off" placeholder="Nhập tổng tiền hóa đơn"></label>
+          <div id="ketQua" role="status" hidden></div>
+        </div>
+        <div class="the"><h2>Chi tiết từng ngày</h2><div class="cuon" id="bNgay"></div></div>
+        <div class="the"><h2>Tổng theo sản phẩm</h2><div class="cuon" id="bSp"></div></div>
+      </div>
+    </section>
+
+    <section id="tSanPham" hidden>
+      <div class="the">
+        <label>Người bán <select id="spNb"></select></label>
+        <button class="chinh" id="themSp">Thêm sản phẩm</button>
+        <div id="dsSp"></div>
+      </div>
+    </section>
+
+    <section id="tLink" hidden></section>
+  </div>
+</main>
+
+<dialog id="hop"></dialog>
+
+<script>
+  let phien = '', dl = null, kq = null;
+  const KIEU = { RIENG: 'Mình trả riêng, không cộng hóa đơn', CONG: 'Cộng vào hóa đơn', MIENPHI: 'Miễn phí' };
+  const ql = (ham, ...ts) => goi(ham, phien, ...ts);
+  const nhan = (chu, o) => tao('label', {}, chu + ' ', o);
+  const oChu = (gt, them) => tao('input', Object.assign({ value: gt || '', autocomplete: 'off' }, them));
+  const oTien = gt => oChu(gt === '' ? '' : tien(gt), { className: 'tien', inputMode: 'numeric' });
+
+  window.hetPhien = () => {
+    phien = '';
+    if ($('hop').open) $('hop').close();
+    $('app').hidden = true; $('login').hidden = false;
+  };
+
+  /* ---------- Đăng nhập ---------- */
+  $('login').onsubmit = e => {
+    e.preventDefault();
+    chay($('vao'), async () => {
+      phien = await goi('dangNhap', $('mk').value);
+      await taiLai();
+      $('mk').value = '';
+      $('login').hidden = true; $('app').hidden = false;
+      if (!$('den').value) {
+        $('den').value = dl.homNay;
+        $('tu').value = dl.homNay.slice(0, 8) + '01';
+        moTab('tDoiChieu');
+      }
+    });
+  };
+
+  async function taiLai() {
+    dl = await ql('qlTaiDuLieu');
+    dl.nguoiBan.forEach(n => { n.link = new URL('dat.html?k=' + n.ma, location.href).href; });
+    ['dcNb', 'spNb'].forEach(id => {
+      const cu = $(id).value;
+      $(id).replaceChildren(...dl.nguoiBan.map(n => tao('option', { value: n.id }, n.ten)));
+      if (cu) $(id).value = cu;
+    });
+    veSanPham(); veLink();
+  }
+
+  function moTab(id) {
+    document.querySelectorAll('nav button').forEach(b => {
+      b.setAttribute('aria-pressed', b.dataset.tab === id);
+      $(b.dataset.tab).hidden = b.dataset.tab !== id;
+    });
+  }
+  document.querySelectorAll('nav button').forEach(b => { b.onclick = () => moTab(b.dataset.tab); });
+
+  function moHop(tieuDe, ...noiDung) {
+    $('hop').replaceChildren(tao('h2', {}, tieuDe), ...noiDung);
+    if (!$('hop').open) $('hop').showModal();
+  }
+  const nutDong = () => tao('button', { onclick: () => $('hop').close() }, 'Đóng');
+
+  /* ---------- Đối chiếu ---------- */
+  async function xuat() {
+    kq = await ql('qlDoiChieu', $('dcNb').value, $('tu').value, $('den').value);
+    veBang();
+  }
+  $('loc').onsubmit = e => {
+    e.preventDefault();
+    $('hoaDon').value = '';
+    chay($('xuat'), xuat);
+  };
+  /* Đổi người bán hoặc ngày thì ẩn bảng cũ để không so nhầm */
+  $('loc').onchange = () => { $('bang').hidden = true; };
+
+  const congTien = (ds, f) => ds.reduce((t, x) => t + f(x), 0);
+  const tienHang = don => congTien(don, d => congTien(d.items, i => i.thanhTien));
+  const tienShip = don => congTien(don, d => d.soChuyen * d.giaShip);
+  const dongTong = (a, b, lon) => tao('div', { className: 'tong' + (lon ? ' lon' : '') },
+    tao('span', {}, a), tao('span', { className: 'so' }, b));
+  const o = (chu, so) => tao('td', { className: so ? 'so' : '' }, chu);
+  const tieuDeBang = () => tao('thead', {}, tao('tr', {}, tao('th', {}, 'Sản phẩm'),
+    tao('th', { className: 'so' }, 'Số lượng'), tao('th', { className: 'so' }, 'Đơn giá'), tao('th', { className: 'so' }, 'Thành tiền')));
+
+  function tongHoaDon() {
+    return tienHang(kq.don) + (kq.kieuShip === 'CONG' ? tienShip(kq.don) : 0);
+  }
+
+  function veBang() {
+    const cong = kq.kieuShip === 'CONG', free = kq.kieuShip === 'MIENPHI';
+    $('bTieuDe').textContent = kq.ten + ': ' + ngayVN(kq.tu) + ' - ' + ngayVN(kq.den);
+    const chuyen = congTien(kq.don, d => d.soChuyen);
+    $('bTong').replaceChildren(
+      dongTong('Tiền hàng (' + kq.don.length + ' đơn)', tien(tienHang(kq.don))),
+      ...(free ? [dongTong('Ship', 'Miễn phí')]
+        : [dongTong('Ship: ' + chuyen + ' chuyến' + (cong ? '' : ' (trả riêng, không cộng)'), tien(tienShip(kq.don)))]),
+      dongTong('Tổng hóa đơn', tien(tongHoaDon()), true));
+
+    const theoNgay = new Map();
+    kq.don.forEach(d => { if (!theoNgay.has(d.ngay)) theoNgay.set(d.ngay, []); theoNgay.get(d.ngay).push(d); });
+    const dong = [];
+    theoNgay.forEach((ds, ngay) => {
+      dong.push(tao('tr', { className: 'ngay' }, tao('td', { colSpan: 3 }, ngayVN(ngay)),
+        o(tien(tienHang(ds) + (cong ? tienShip(ds) : 0)), true)));
+      ds.forEach(d => {
+        d.items.forEach(i => dong.push(tao('tr', {}, o(i.ten), o(soVN(i.soLuong) + ' ' + i.donVi, true),
+          o(tien(i.donGia), true), o(tien(i.thanhTien), true))));
+        const phu = [free ? '' : 'Ship ' + d.soChuyen + ' chuyến: ' + tien(d.soChuyen * d.giaShip) + (cong ? '' : ' (không cộng)'),
+          d.ghiChu ? 'Ghi chú: ' + d.ghiChu : ''].filter(Boolean).join(' · ');
+        dong.push(tao('tr', { className: 'phu' }, tao('td', { colSpan: 3 }, phu),
+          tao('td', { className: 'so' }, tao('button', { onclick: () => moSuaDon(d) }, 'Sửa'))));
+      });
+    });
+    $('bNgay').replaceChildren(dong.length ? tao('table', {}, tieuDeBang(), tao('tbody', {}, ...dong))
+      : tao('p', {}, 'Không có đơn nào trong khoảng ngày này.'));
+
+    /* Gộp theo sản phẩm và đơn giá: đổi giá giữa kỳ sẽ ra 2 dòng để dễ dò */
+    const theoSp = new Map();
+    kq.don.forEach(d => d.items.forEach(i => {
+      const k = i.spId + '|' + i.donGia;
+      const s = theoSp.get(k) || { ten: i.ten, donVi: i.donVi, donGia: i.donGia, sl: 0, tt: 0 };
+      s.sl += i.soLuong; s.tt += i.thanhTien;
+      theoSp.set(k, s);
+    }));
+    $('bSp').replaceChildren(tao('table', {}, tieuDeBang(), tao('tbody', {},
+      ...Array.from(theoSp.values()).sort((a, b) => a.ten.localeCompare(b.ten, 'vi')).map(s => tao('tr', {},
+        o(s.ten), o(soVN(Math.round(s.sl * 1000) / 1000) + ' ' + s.donVi, true), o(tien(s.donGia), true), o(tien(s.tt), true))))));
+    $('bang').hidden = false;
+    soSanh();
+  }
+
+  function soSanh() {
+    const hd = docTien($('hoaDon')), k = $('ketQua');
+    k.hidden = hd === '';
+    if (hd === '') return;
+    const lech = hd - tongHoaDon();
+    k.className = lech ? 'lech' : 'khop';
+    k.textContent = !lech ? 'Khớp với hóa đơn'
+      : 'Lệch ' + tien(Math.abs(lech)) + ': hóa đơn ' + (lech > 0 ? 'cao hơn' : 'thấp hơn') + ' số đã lưu';
+  }
+  $('hoaDon').addEventListener('input', () => setTimeout(soSanh));
+
+  function moSuaDon(d) {
+    const ds = d.items.map(i => ({ id: i.spId, ten: i.ten, donVi: i.donVi, sl: soVN(i.soLuong), gia: i.donGia }));
+    dl.sanPham.filter(s => s.nbId === d.nbId && !s.an && !ds.some(x => x.id === s.id))
+      .forEach(s => ds.push({ id: s.id, ten: s.ten, donVi: s.donVi, sl: '', gia: s.gia }));
+    ds.forEach(x => {
+      x.oSL = oChu(x.sl, { inputMode: 'decimal', ariaLabel: 'Số lượng ' + x.ten });
+      x.oGia = oTien(x.gia); x.oGia.ariaLabel = 'Đơn giá ' + x.ten;
+    });
+    const ngay = oChu(d.ngay, { type: 'date' });
+    const chuyen = oChu(String(d.soChuyen), { type: 'number', min: 0, max: 20, step: 1 });
+    const giaShip = oTien(d.giaShip), ghiChu = oChu(d.ghiChu, { maxLength: 300 });
+    const oShip = tao('div', { className: 'hang', hidden: kq.kieuShip === 'MIENPHI' },
+      nhan('Số chuyến ship', chuyen), nhan('Giá 1 chuyến', giaShip));
+    const luu = tao('button', { className: 'chinh', onclick: () => chay(luu, async () => {
+      const items = ds.map(x => ({ id: x.id, ten: x.ten, sl: docSL(x.oSL.value), gia: docTien(x.oGia) }));
+      const sai = items.find(x => isNaN(x.sl));
+      if (sai) throw new Error('Số lượng không hợp lệ: ' + sai.ten);
+      await ql('qlSuaDon', { id: d.id, ngay: ngay.value, soChuyen: chuyen.value, giaShip: docTien(giaShip),
+        ghiChu: ghiChu.value, items: items.filter(x => x.sl > 0) });
+      $('hop').close(); bao('Đã sửa đơn');
+      await xuat();
+    }) }, 'Lưu');
+    const xoa = tao('button', { className: 'xoa', onclick: () => {
+      if (!confirm('Xóa hẳn đơn ngày ' + ngayVN(d.ngay) + '?')) return;
+      chay(xoa, async () => {
+        await ql('qlXoaDon', d.id);
+        $('hop').close(); bao('Đã xóa đơn');
+        await xuat();
+      });
+    } }, 'Xóa đơn');
+    moHop('Sửa đơn ' + ngayVN(d.ngay), nhan('Ngày', ngay),
+      tao('div', { className: 'dongSua nho' }, tao('span', {}, 'Sản phẩm'), tao('span', { className: 'so' }, 'Số lượng'),
+        tao('span', { className: 'so' }, 'Đơn giá')),
+      ...ds.map(x => tao('div', { className: 'dongSua' }, tao('span', {}, x.ten + ' (' + x.donVi + ')'), x.oSL, x.oGia)),
+      oShip, tao('div', { style: 'margin-top:12px' }, nhan('Ghi chú', ghiChu)),
+      tao('div', { className: 'hang' }, luu, nutDong(), xoa));
+  }
+
+  /* ---------- Sản phẩm ---------- */
+  $('spNb').onchange = veSanPham;
+  $('themSp').onclick = () => moSanPham(null);
+
+  function veSanPham() {
+    const cua = dl.sanPham.filter(s => s.nbId === $('spNb').value).sort((a, b) => a.an - b.an);
+    $('dsSp').replaceChildren(...cua.map(s => {
+      const an = tao('button', { className: s.an ? '' : 'xoa', onclick: () => {
+        if (!s.an && !confirm('Xóa "' + s.ten + '" khỏi trang đặt hàng? Các đơn cũ vẫn giữ nguyên.')) return;
+        chay(an, async () => { await ql('qlAnSanPham', s.id, !s.an); await taiLai(); });
+      } }, s.an ? 'Bán lại' : 'Xóa');
+      const ls = s.lichSu.filter(g => g.tuNgay !== '2000-01-01')
+        .map(g => tien(g.gia) + ' từ ' + ngayVN(g.tuNgay)).join('; ');
+      return tao('div', { className: 'sp' },
+        tao('b', {}, s.ten + (s.an ? ' (đã xóa)' : '')), tao('div', {}, tien(s.gia) + '/' + s.donVi),
+        tao('div', { className: 'nho' }, 'Quy cách: ' + (s.quyCach || 'chưa điền')),
+        ls ? tao('div', { className: 'nho' }, 'Đổi giá: ' + ls) : null,
+        tao('div', { className: 'hang' },
+          s.an ? null : tao('button', { onclick: () => moDoiGia(s) }, 'Đổi giá'),
+          s.an ? null : tao('button', { onclick: () => moSanPham(s) }, 'Sửa'), an));
+    }));
+  }
+
+  function moSanPham(s) {
+    const ten = oChu(s && s.ten, { maxLength: 80 }), donVi = oChu(s && s.donVi, { maxLength: 20, placeholder: 'kg, thùng, bịch...' });
+    const quyCach = oChu(s && s.quyCach, { maxLength: 200, placeholder: 'Ví dụ: 1 thùng = 24 chai x 500ml' });
+    const gia = oTien('');
+    const luu = tao('button', { className: 'chinh', onclick: () => chay(luu, async () => {
+      await ql('qlLuuSanPham', { id: s ? s.id : '', nbId: $('spNb').value, ten: ten.value, donVi: donVi.value,
+        quyCach: quyCach.value, gia: docTien(gia) });
+      $('hop').close(); bao('Đã lưu sản phẩm');
+      await taiLai();
+    }) }, 'Lưu');
+    moHop(s ? 'Sửa sản phẩm' : 'Thêm sản phẩm', nhan('Tên', ten), nhan('Đơn vị tính', donVi), nhan('Quy cách', quyCach),
+      s ? '' : nhan('Giá', gia), tao('div', { className: 'hang' }, luu, nutDong()));
+  }
+
+  function moDoiGia(s) {
+    const gia = oTien(''), ngay = oChu(dl.homNay, { type: 'date' });
+    const lai = tao('input', { type: 'checkbox', checked: true });
+    const luu = tao('button', { className: 'chinh', onclick: () => chay(luu, async () => {
+      const n = await ql('qlDoiGia', s.id, docTien(gia), ngay.value, lai.checked);
+      $('hop').close(); $('bang').hidden = true;
+      bao('Đã đổi giá' + (n ? ', tính lại ' + n + ' dòng đã đặt' : ''));
+      await taiLai();
+    }) }, 'Lưu giá mới');
+    moHop('Đổi giá ' + s.ten, tao('p', {}, 'Giá hiện tại: ' + tien(s.gia) + '/' + s.donVi),
+      nhan('Giá mới', gia), nhan('Áp dụng từ ngày', ngay),
+      tao('label', {}, lai, 'Tính lại các đơn đã lưu từ ngày này'),
+      tao('div', { className: 'hang' }, luu, nutDong()));
+  }
+
+  /* ---------- Link và ship ---------- */
+  function veLink() {
+    const pin = oChu('', { type: 'password', inputMode: 'numeric', maxLength: 6, autocomplete: 'new-password' });
+    const luuPin = tao('button', { className: 'chinh', onclick: () => chay(luuPin, async () => {
+      await ql('qlDoiPin', pin.value);
+      bao('Đã lưu mã PIN'); await taiLai();
+    }) }, dl.coPin ? 'Đổi mã PIN' : 'Lưu mã PIN');
+    const khungPin = tao('div', { className: 'the' }, tao('h2', {}, 'Mã PIN đặt hàng'),
+      tao('p', {}, dl.coPin ? 'Đã đặt mã PIN, dùng chung cho cả 3 link.'
+        : 'Chưa đặt mã PIN. Các link đặt hàng chưa dùng được cho đến khi bạn đặt mã.'),
+      nhan('Mã PIN mới (6 chữ số)', pin), luuPin);
+    $('tLink').replaceChildren(khungPin, ...dl.nguoiBan.map(n => {
+      const link = oChu(n.link, { readOnly: true }), ten = oChu(n.ten, { maxLength: 80 }), gia = oTien(n.giaShip);
+      const kieu = tao('select', {}, ...Object.keys(KIEU).map(k => tao('option', { value: k }, KIEU[k])));
+      kieu.value = n.kieuShip;
+      const luu = tao('button', { className: 'chinh', onclick: () => chay(luu, async () => {
+        await ql('qlLuuNguoiBan', { id: n.id, ten: ten.value, giaShip: docTien(gia), kieuShip: kieu.value });
+        $('bang').hidden = true;
+        bao('Đã lưu'); await taiLai();
+      }) }, 'Lưu');
+      const doi = tao('button', { className: 'xoa', onclick: () => {
+        if (!confirm('Đổi link của ' + n.ten + '? Link cũ sẽ không dùng được nữa.')) return;
+        chay(doi, async () => { await ql('qlDoiLink', n.id); bao('Đã đổi link'); await taiLai(); });
+      } }, 'Đổi link');
+      return tao('div', { className: 'the' }, tao('h2', {}, n.ten), nhan('Link đặt hàng', link),
+        tao('div', { className: 'hang', style: 'margin-bottom:14px' },
+          tao('button', { onclick: () => saoChep(link) }, 'Sao chép link'), doi),
+        nhan('Tên người bán', ten), nhan('Giá ship 1 chuyến (áp dụng cho đơn mới)', gia), nhan('Cách tính ship', kieu), luu);
+    }));
+  }
+</script>
+</body>
+</html>

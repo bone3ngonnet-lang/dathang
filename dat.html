@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Đặt hàng</title>
+  <link rel="stylesheet" href="chung.css">
+  <style>
+    #rieng { margin: -8px 0 14px; color: var(--do); font-weight: 600; }
+    .sp { display: grid; grid-template-columns: 1fr 110px; gap: 2px 12px; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--vien); margin: 0; color: inherit; font-size: 16px; }
+    .sp input { margin: 0; text-align: right; font-size: 18px; }
+    .sp b { display: block; }
+    .tong { display: flex; justify-content: space-between; padding: 4px 0; }
+    .tong.lon { font-size: 20px; font-weight: 700; }
+    #gui { width: 100%; margin-top: 10px; font-size: 18px; }
+    textarea { resize: vertical; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+<div id="bao" role="status" hidden></div>
+<script src="cauhinh.js"></script>
+<script src="chung.js"></script>
+<main>
+  <h1 id="ten">Đặt hàng</h1>
+  <p id="rieng">Link đặt hàng chỉ dành cho Phan Hiển.</p>
+
+  <form class="the" id="khungPin">
+    <label>Mã PIN <input type="password" id="pin" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+    <button class="chinh" id="mo">Mở</button>
+  </form>
+
+  <div id="form" hidden>
+    <div class="the">
+      <label>Ngày đặt <input type="date" id="ngay"></label>
+      <div id="ds"></div>
+    </div>
+    <div class="the">
+      <label id="oShip">Số chuyến ship (để 0 nếu giao chung chuyến với đơn trước)
+        <input id="chuyen" type="number" inputmode="numeric" min="0" max="20" step="1" value="1"></label>
+      <label>Ghi chú <input id="ghiChu" maxlength="300"></label>
+      <div class="tong"><span>Tiền hàng</span><span class="so" id="tHang"></span></div>
+      <div class="tong" id="dShip"><span id="nShip"></span><span class="so" id="tShip"></span></div>
+      <div class="tong lon"><span>Tổng hóa đơn</span><span class="so" id="tTong"></span></div>
+      <button class="chinh" id="gui">Gửi đơn</button>
+    </div>
+    <div class="the" id="khungDaDat" hidden>
+      <h2 id="tieuDeDaDat"></h2>
+      <div id="daDat"></div>
+    </div>
+  </div>
+
+  <div class="the" id="xong" hidden>
+    <h2 id="tieuDeXong"></h2>
+    <textarea id="tin" rows="8" readonly aria-label="Nội dung gửi Zalo"></textarea>
+    <div class="hang">
+      <button class="chinh" id="chep">Sao chép gửi Zalo</button>
+      <button id="donMoi">Đặt đơn khác</button>
+    </div>
+  </div>
+</main>
+<script>
+  const K = new URLSearchParams(location.search).get('k') || '';
+  let dl = null, maGui = '', lanTai = 0, phien = '';
+
+  function maMoi() {
+    const a = crypto.getRandomValues(new Uint32Array(3));
+    maGui = 'D' + Date.now().toString(36) + Array.from(a, x => x.toString(36)).join('');
+  }
+
+  const oSL = () => Array.from(document.querySelectorAll('#ds input'));
+
+  function tinhTong() {
+    let hang = 0;
+    oSL().forEach((o, i) => {
+      const n = docSL(o.value);
+      o.setAttribute('aria-invalid', isNaN(n));
+      o.style.borderColor = isNaN(n) ? 'var(--do)' : '';
+      hang += Math.round((n || 0) * dl.sanPham[i].gia);
+    });
+    const ship = (Number($('chuyen').value) || 0) * dl.giaShip;
+    const cong = dl.kieuShip === 'CONG';
+    $('tHang').textContent = tien(hang);
+    $('nShip').textContent = cong ? 'Ship (cộng vào hóa đơn)' : 'Ship (trả riêng, không cộng)';
+    $('tShip').textContent = tien(ship);
+    $('tTong').textContent = tien(hang + (cong ? ship : 0));
+  }
+
+  async function tai(ngay) {
+    const lan = ++lanTai;
+    const giuSL = {};
+    if (dl) oSL().forEach((o, i) => { giuSL[dl.sanPham[i].id] = o.value; });
+    $('gui').disabled = true;
+    try {
+      const moi = await goi('layTrangDat', K, phien, ngay);
+      if (lan !== lanTai) return;
+      dl = moi;
+      $('ten').textContent = document.title = 'Đặt hàng - ' + dl.ten;
+      $('ngay').value = dl.ngay;
+      $('ds').replaceChildren(...dl.sanPham.map(s => tao('label', { className: 'sp' },
+        tao('span', {}, tao('b', {}, s.ten),
+          tao('span', { className: 'nho' }, tien(s.gia) + '/' + s.donVi + (s.quyCach ? ' · ' + s.quyCach : ''))),
+        tao('input', { type: 'text', inputMode: 'decimal', placeholder: s.donVi, autocomplete: 'off',
+          value: giuSL[s.id] || '', oninput: tinhTong }))));
+      const free = dl.kieuShip === 'MIENPHI';
+      $('oShip').hidden = $('dShip').hidden = free;
+      $('khungDaDat').hidden = !dl.daDat.length;
+      $('tieuDeDaDat').textContent = 'Đơn đã lưu ngày ' + ngayVN(dl.ngay);
+      $('daDat').replaceChildren(...dl.daDat.map(t => {
+        const o = tao('textarea', { readOnly: true, rows: t.split('\n').length + 1, value: t });
+        return tao('div', {}, o, tao('button', { onclick: () => saoChep(o) }, 'Sao chép'));
+      }));
+      $('khungPin').hidden = true;
+      $('form').hidden = false;
+      $('gui').disabled = false;
+      tinhTong();
+    } catch (e) {
+      if (lan !== lanTai) return;
+      if (e.hetPhien) window.hetPhien();
+      if (dl) { $('ngay').value = dl.ngay; $('gui').disabled = false; }
+      bao(e.message, true);
+    }
+  }
+
+  $('ngay').onchange = () => { if ($('ngay').value) tai($('ngay').value); else $('ngay').value = dl.ngay; };
+  $('chuyen').oninput = tinhTong;
+
+  $('gui').onclick = () => chay($('gui'), async () => {
+    const sl = oSL().map(o => docSL(o.value));
+    if (sl.some(isNaN)) throw new Error('Có ô số lượng nhập sai (viền đỏ).');
+    const items = dl.sanPham.map((s, i) => ({ id: s.id, sl: sl[i] })).filter(x => x.sl > 0);
+    if (!items.length) throw new Error('Chưa nhập số lượng sản phẩm nào.');
+    const kq = await goi('guiDon', K, phien, { maGui, ngay: dl.ngay, items,
+      soChuyen: $('chuyen').value, ghiChu: $('ghiChu').value });
+    $('tieuDeXong').textContent = kq.daCo
+      ? 'Đơn này đã được lưu từ lần gửi trước, với nội dung:' : 'Đã lưu đơn hàng';
+    $('tin').value = kq.tinNhan;
+    $('tin').rows = kq.tinNhan.split('\n').length + 1;
+    $('form').hidden = true; $('xong').hidden = false;
+    scrollTo(0, 0);
+  });
+
+  $('chep').onclick = () => saoChep($('tin'));
+  $('donMoi').onclick = () => {
+    maMoi();
+    oSL().forEach(o => { o.value = ''; });
+    $('ghiChu').value = ''; $('chuyen').value = 1;
+    $('xong').hidden = true;
+    tai('');
+  };
+
+  /* Hết phiên: hỏi lại PIN nhưng giữ nguyên số lượng đang nhập */
+  window.hetPhien = () => {
+    phien = '';
+    $('form').hidden = $('xong').hidden = true;
+    $('khungPin').hidden = false;
+    $('pin').focus();
+  };
+
+  $('khungPin').onsubmit = e => {
+    e.preventDefault();
+    chay($('mo'), async () => {
+      try { phien = await goi('moKhoaDat', K, $('pin').value); }
+      finally { $('pin').value = ''; }
+      await tai(dl ? dl.ngay : '');
+    });
+  };
+
+  maMoi();
+  $('pin').focus();
+</script>
+</body>
+</html>
