@@ -8,6 +8,7 @@ h2 { font-size: 18px; margin: 0 0 10px; }
 .the { background: #fff; border: 1px solid var(--vien); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
 label { display: block; font-size: 14px; color: var(--mo); margin-bottom: 10px; }
 input, select, textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; color: #18211e;
+  font-size: 16px; /* iPhone tự phóng to màn hình nếu chữ trong ô nhỏ hơn 16px */
   background: #fff; border: 1px solid #9aa5a0; border-radius: 8px; }
 input[type=checkbox] { display: inline-block; width: 20px; height: 20px; margin: 0 8px 0 0; vertical-align: middle; }
 button { padding: 10px 16px; font: inherit; font-weight: 600; border: 1px solid var(--chinh); border-radius: 8px;
